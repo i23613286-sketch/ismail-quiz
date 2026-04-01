@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ISMAILS QUIZ - MOBIL</title>
+    <script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+    <style>
+        body { margin: 0; font-family: sans-serif; background: #2c3e50; color: white; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .box { width: 100%; max-width: 450px; text-align: center; background: rgba(255,255,255,0.1); padding: 20px; border-radius: 20px; border: 3px solid #e67e22; }
+        #progress { background: #e67e22; padding: 5px 15px; border-radius: 15px; font-weight: bold; margin-bottom: 10px; display: inline-block; }
+        #spm { font-size: 1.2em; margin: 20px 0; min-height: 70px; }
+        input { width: 100%; height: 45px; margin: 5px 0; border-radius: 10px; border: none; text-align: center; font-size: 1.1em; }
+        button { width: 100%; min-height: 55px; border-radius: 12px; border: none; background: #e67e22; color: white; font-size: 1.1em; font-weight: bold; margin-top: 10px; cursor: pointer; }
+        .svar-btn { background: white; color: #2c3e50; margin: 8px 0; box-shadow: 0 4px 0 #bdc3c7; }
+        #quiz, #sabotage { display: none; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <div id="setup">
+            <h1 style="color:#e67e22;">ISMAILS QUIZ 🐪</h1>
+            <input type="number" id="pin" placeholder="PIN FRA TV">
+            <input type="text" id="navn" placeholder="DIT NAVN">
+            <button onclick="start()">START SPIL</button>
+        </div>
+
+        <div id="quiz">
+            <div id="progress">0 / 40</div>
+            <div id="kat" style="color:#e67e22; font-weight:bold; font-size:0.8em;">KATEGORI</div>
+            <h2 id="spm">Henter spørgsmål...</h2>
+            <div id="valg"></div>
+        </div>
+
+        <div id="sabotage">
+            <h2 style="color:#e74c3c;">SABOTAGE! 🔥</h2>
+            <p>Vælg hvem der skal 3 skridt tilbage:</p>
+            <div id="liste"></div>
+            <h1 id="timer">10</h1>
+        </div>
+    </div>
+
+    <script>
+        const opgaver = [
+            // GRUNDLÆGGENDE
+            { cat: "GRUNDLÆGGENDE", q: "Hvad betyder det arabiske ord 'Allah'?", r: "Gud", f: ["Profet", "Engel", "Hellige bog"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvor mange obligatoriske bønner er der?", r: "5", f: ["3", "4", "6"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad hedder islams hellige bog?", r: "Koranen", f: ["Bibelen", "Torah", "Vedaerne"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvilket sprog er Koranen på?", r: "Arabisk", f: ["Persisk", "Tyrkisk", "Urdu"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad er den muslimske trosbekendelse?", r: "Shahada", f: ["Zakat", "Hajj", "Salah"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvem er den sidste profet?", r: "Muhammad (saw)", f: ["Isa (as)", "Musa (as)", "Ibrahim (as)"] },
+            { cat: "GRUNDLÆGGENDE", q: "I hvilken by blev Muhammad (saw) født?", r: "Mekka", f: ["Medina", "Jerusalem", "Cairo"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad kaldes en muslimsk bøn?", r: "Salah", f: ["Zakat", "Sawm", "Hajj"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad betyder 'Zakat'?", r: "Almisse", f: ["Faste", "Bøn", "Rejse"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad hedder fastemåneden?", r: "Ramadan", f: ["Muharram", "Shawwal", "Safar"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad kaldes afvaskningen før bøn?", r: "Wudu", f: ["Ghusl", "Tayammum", "Miswak"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad er 'Adhan'?", r: "Kald til bøn", f: ["Start på bøn", "Prædiken", "Slut på bøn"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvilken retning beder man i?", r: "Mod Kabaen", f: ["Øst", "Vest", "Nord"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad er 'Halal'?", r: "Tilladt", f: ["Forbudt", "Anbefalet", "Uønsket"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvilket dyr er Haram at spise?", r: "Gris", f: ["Ko", "Får", "Høne"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvilken dag er vigtigst for fællesbøn?", r: "Fredag", f: ["Lørdag", "Søndag", "Mandag"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad betyder 'Allahu Akbar'?", r: "Gud er størst", f: ["Gud er god", "Gud er én", "Tak Gud"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad hedder morgenbønnen?", r: "Fajr", f: ["Dhuhr", "Asr", "Maghrib"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad hedder aftenbønnen efter solnedgang?", r: "Maghrib", f: ["Isha", "Fajr", "Dhuhr"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvor mange guder er der i Islam?", r: "1", f: ["2", "3", "Mange"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad betyder 'Alhamdulillah'?", r: "Al tak tilkommer Gud", f: ["Gud er stor", "Hvis Gud vil", "I Guds navn"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad betyder 'Bismillah'?", r: "I Guds navn", f: ["Gud er stor", "Tak Gud", "Fred være med dig"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad er 'Sawm'?", r: "Faste", f: ["Bøn", "Almisse", "Pilgrim"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvad hedder islams 5 søjler?", r: "Arkan al-Islam", f: ["Iman", "Ihsan", "Sunnah"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvor mange søjler er der i Islam?", r: "5", f: ["4", "6", "7"] },
+
+            // PROFET-HISTORIER
+            { cat: "PROFET-HISTORIER", q: "Hvem var det første menneske?", r: "Adam (as)", f: ["Nuh (as)", "Ibrahim (as)", "Muhammad (saw)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem byggede Arken?", r: "Nuh (as)", f: ["Musa (as)", "Adam (as)", "Isa (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet kunne tale til dyr?", r: "Sulayman (as)", f: ["Yusuf (as)", "Yunus (as)", "Dawud (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet blev slugt af en hval?", r: "Yunus (as)", f: ["Yahya (as)", "Musa (as)", "Isa (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet delte havet?", r: "Musa (as)", f: ["Ibrahim (as)", "Nuh (as)", "Yusuf (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem byggede Kabaen?", r: "Ibrahim & Ismail", f: ["Adam", "Muhammad", "Musa"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet blev smidt i en brønd af sine brødre?", r: "Yusuf (as)", f: ["Yaqub (as)", "Ishaq (as)", "Lut (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet blev ikke brændt af bålet?", r: "Ibrahim (as)", f: ["Musa (as)", "Nuh (as)", "Isa (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var Musas (as) bror?", r: "Harun (as)", f: ["Shuayb (as)", "Lut (as)", "Idris (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet er kendt for sin tålmodighed under sygdom?", r: "Ayyub (as)", f: ["Zakariya (as)", "Yahya (as)", "Yusuf (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet modtog Zabur (Salmerne)?", r: "Dawud (as)", f: ["Sulayman (as)", "Musa (as)", "Isa (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet modtog Tawrat (Toraen)?", r: "Musa (as)", f: ["Ibrahim (as)", "Dawud (as)", "Isa (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet modtog Injil (Evangeliet)?", r: "Isa (as)", f: ["Yahya (as)", "Musa (as)", "Nuh (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilket folk blev Profeten Hud (as) sendt til?", r: "Ad", f: ["Thamud", "Midian", "Quraysh"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilket folk blev Profeten Salih (as) sendt til?", r: "Thamud", f: ["Ad", "Israel", "Midian"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet kunne vække døde til live med Guds tilladelse?", r: "Isa (as)", f: ["Musa (as)", "Ibrahim (as)", "Muhammad (saw)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var fader til alle profeter efter ham?", r: "Ibrahim (as)", f: ["Adam (as)", "Nuh (as)", "Musa (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var mor til Isa (as)?", r: "Maryam (as)", f: ["Asiya", "Khadija", "Aisha"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet blev født uden en far?", r: "Isa (as)", f: ["Adam (as)", "Yahya (as)", "Ishaq (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet dræbte Goliath (Jalut)?", r: "Dawud (as)", f: ["Sulayman (as)", "Musa (as)", "Yusuf (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet rejste til Himlen i 'Al-Isra'?", r: "Muhammad (saw)", f: ["Isa (as)", "Musa (as)", "Ibrahim (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var kone til Farao, men muslim?", r: "Asiya", f: ["Maryam", "Hagar", "Sarah"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var Ibrahims (as) første kone?", r: "Sarah", f: ["Hagar", "Zaynab", "Safiyyah"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var mor til Ismail (as)?", r: "Hagar", f: ["Sarah", "Maryam", "Aminah"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet blev sendt til Midian?", r: "Shuayb (as)", f: ["Lut (as)", "Hud (as)", "Salih (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet boede i Sodoma?", r: "Lut (as)", f: ["Ibrahim (as)", "Musa (as)", "Nuh (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem bad for at få et barn i en høj alder?", r: "Zakariya (as)", f: ["Yaqub (as)", "Ishaq (as)", "Idris (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvem var Zakariyas søn?", r: "Yahya (as)", f: ["Isa (as)", "Musa (as)", "Dawud (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet blev taget op til himlen og vender tilbage?", r: "Isa (as)", f: ["Idris (as)", "Yahya (as)", "Ilyas (as)"] },
+            { cat: "PROFET-HISTORIER", q: "Hvilken profet lignede Muhammad (saw) mest?", r: "Ibrahim (as)", f: ["Adam (as)", "Musa (as)", "Isa (as)"] },
+
+            // SIRA - PROFETENS LIV
+            { cat: "SIRA", q: "Hvad hed Profetens (saw) far?", r: "Abdullah", f: ["Abu Talib", "Abdul Muttalib", "Hamza"] },
+            { cat: "SIRA", q: "Hvad hed Profetens (saw) mor?", r: "Aminah", f: ["Halimah", "Khadija", "Fatimah"] },
+            { cat: "SIRA", q: "Hvad hed Profetens farfar?", r: "Abdul Muttalib", f: ["Abu Lahab", "Abu Bakr", "Umar"] },
+            { cat: "SIRA", q: "Hvem passede Profeten efter morens død?", r: "Abdul Muttalib", f: ["Abu Talib", "Halimah", "Hamza"] },
+            { cat: "SIRA", q: "Hvem passede Profeten efter farfarens død?", r: "Abu Talib", f: ["Abu Bakr", "Abbas", "Uthman"] },
+            { cat: "SIRA", q: "Hvad hed Profetens første kone?", r: "Khadija (ra)", f: ["Aisha", "Hafsa", "Sawda"] },
+            { cat: "SIRA", q: "Hvor gammel var Profeten da han modtog åbenbaringen?", r: "40 år", f: ["25 år", "33 år", "50 år"] },
+            { cat: "SIRA", q: "I hvilken hule modtog han den første åbenbaring?", r: "Hira", f: ["Thawr", "Uhud", "Safa"] },
+            { cat: "SIRA", q: "Hvad er 'Hijra'?", r: "Udvandringen til Medina", f: ["Pilgrimsrejse", "Faste", "En krig"] },
+            { cat: "SIRA", q: "Hvad hed Medina før Islam?", r: "Yathrib", f: ["Taif", "Kufa", "Basra"] },
+            { cat: "SIRA", q: "Hvad hed det første store slag i Islam?", r: "Badr", f: ["Uhud", "Khandaq", "Khaybar"] },
+            { cat: "SIRA", q: "I hvilket slag tabte muslimerne pga. bueskytterne?", r: "Uhud", f: ["Badr", "Hunayn", "Tabuk"] },
+            { cat: "SIRA", q: "Hvad hedder Profetens yngste datter?", r: "Fatimah (ra)", f: ["Zaynab", "Ruqayyah", "Umm Kulthum"] },
+            { cat: "SIRA", q: "Hvem var den første mand der accepterede Islam?", r: "Abu Bakr (ra)", f: ["Umar", "Uthman", "Ali"] },
+            { cat: "SIRA", q: "Hvem var det første barn der accepterede Islam?", r: "Ali (ra)", f: ["Zayd", "Hassan", "Hussein"] },
+            { cat: "SIRA", q: "Hvem var den første person der accepterede Islam?", r: "Khadija (ra)", f: ["Abu Bakr", "Ali", "Sumayyah"] },
+            { cat: "SIRA", q: "Hvem var den første martyr (Shaheed) i Islam?", r: "Sumayyah", f: ["Khadija", "Hamza", "Bilal"] },
+            { cat: "SIRA", q: "Hvad hed Profetens onkel, der blev kaldt 'Løven af Allah'?", r: "Hamza (ra)", f: ["Abbas", "Abu Talib", "Abu Lahab"] },
+            { cat: "SIRA", q: "Hvilken onkel var Profetens største fjende?", r: "Abu Lahab", f: ["Abu Talib", "Hamza", "Abbas"] },
+            { cat: "SIRA", q: "Hvad hed den jødiske stamme i Medina?", r: "Banu Qurayza", f: ["Quraysh", "Ansar", "Muhajirun"] },
+            { cat: "SIRA", q: "Hvad kaldes de muslimer, der flygtede fra Mekka?", r: "Muhajirun", f: ["Ansar", "Tabi'un", "Sahaba"] },
+            { cat: "SIRA", q: "Hvad kaldes de muslimer i Medina, der hjalp?", r: "Ansar", f: ["Muhajirun", "Siddiqun", "Shuhada"] },
+            { cat: "SIRA", q: "Hvilket år blev Mekka erobret?", r: "8. år efter Hijra", f: ["2. år", "10. år", "5. år"] },
+            { cat: "SIRA", q: "Hvor mange gange var Profeten på Hajj?", r: "1", f: ["2", "3", "4"] },
+            { cat: "SIRA", q: "Hvad hed Profetens hvide ridedyr ved Isra?", r: "Buraq", f: ["Qaswa", "Duldul", "Ya'fur"] },
+            { cat: "SIRA", q: "Hvad hed Profetens yndlingskamel?", r: "Al-Qaswa", f: ["Buraq", "Duldul", "Laila"] },
+            { cat: "SIRA", q: "I hvilket år døde Profeten (saw)?", r: "632 e.v.t.", f: ["610 e.v.t.", "622 e.v.t.", "644 e.v.t."] },
+            { cat: "SIRA", q: "Hvor gammel var Profeten da han døde?", r: "63 år", f: ["60 år", "70 år", "50 år"] },
+            { cat: "SIRA", q: "Hvor er Profeten begravet?", r: "Medina", f: ["Mekka", "Jerusalem", "Damaskus"] },
+            { cat: "SIRA", q: "Hvilken Sahabi blev kaldt 'As-Siddiq'?", r: "Abu Bakr (ra)", f: ["Umar", "Uthman", "Ali"] },
+
+            // KORANEN & ENGLER
+            { cat: "KORANEN", q: "Hvor mange kapitler (Suraer) er der i Koranen?", r: "114", f: ["110", "120", "30"] },
+            { cat: "KORANEN", q: "Hvor mange Juz er Koranen delt op i?", r: "30", f: ["20", "40", "114"] },
+            { cat: "KORANEN", q: "Hvad hedder den første Sura?", r: "Al-Fatiha", f: ["Al-Baqarah", "Al-Ikhlas", "An-Nas"] },
+            { cat: "KORANEN", q: "Hvad hedder den længste Sura?", r: "Al-Baqarah", f: ["Al-Imran", "An-Nisa", "Al-Maidah"] },
+            { cat: "KORANEN", q: "Hvad hedder den korteste Sura?", r: "Al-Kawthar", f: ["Al-Ikhlas", "Al-Asr", "An-Nas"] },
+            { cat: "KORANEN", q: "Hvilken Sura kaldes 'Koranens Hjerte'?", r: "Ya-Sin", f: ["Ar-Rahman", "Al-Fatiha", "Al-Mulk"] },
+            { cat: "KORANEN", q: "Hvilken Sura svarer til 1/3 af Koranen?", r: "Al-Ikhlas", f: ["Al-Fatiha", "Al-Falaq", "An-Nas"] },
+            { cat: "KORANEN", q: "Hvilket vers er det mægtigste i Koranen?", r: "Ayat al-Kursi", f: ["Amana Rasul", "Ayat an-Nur", "Ayat al-Birr"] },
+            { cat: "KORANEN", q: "I hvilken måned blev Koranen åbenbaret?", r: "Ramadan", f: ["Rajab", "Dhul-Hijjah", "Safar"] },
+            { cat: "KORANEN", q: "Hvilken engel bragte Koranen?", r: "Jibril (as)", f: ["Mikail", "Israfil", "Izrail"] },
+            { cat: "ENGLER", q: "Hvilken engel styrer vejret?", r: "Mikail (as)", f: ["Jibril", "Israfil", "Malik"] },
+            { cat: "ENGLER", q: "Hvilken engel puster i trompeten på Dommedag?", r: "Israfil (as)", f: ["Izrail", "Munkar", "Nakir"] },
+            { cat: "ENGLER", q: "Hvilken engel tager sjælen ved død?", r: "Azrail", f: ["Jibril", "Mikail", "Ridwan"] },
+            { cat: "ENGLER", q: "Hvad hedder englene der stiller spørgsmål i graven?", r: "Munkar & Nakir", f: ["Kiraman Katibin", "Harut & Marut", "Ridwan"] },
+            { cat: "ENGLER", q: "Hvad hedder englene på dine skuldre?", r: "Kiraman Katibin", f: ["Munkar & Nakir", "Jibril & Mikail", "Malik"] },
+            { cat: "ENGLER", q: "Hvad hedder vogteren af Paradis?", r: "Ridwan", f: ["Malik", "Mikail", "Jibril"] },
+            { cat: "ENGLER", q: "Hvad hedder vogteren af Helvede?", r: "Malik", f: ["Ridwan", "Israfil", "Izrail"] },
+            { cat: "KORANEN", q: "Hvor mange gange nævnes Jesus (Isa) i Koranen?", r: "25", f: ["5", "50", "10"] },
+            { cat: "KORANEN", q: "Hvilken Sura starter uden 'Bismillah'?", r: "At-Tawbah", f: ["Al-Kahf", "An-Naml", "Al-Mulk"] },
+            { cat: "KORANEN", q: "Hvilken Sura har 'Bismillah' to gange?", r: "An-Naml", f: ["Al-Baqarah", "An-Nisa", "Al-Ala"] },
+            { cat: "KORANEN", q: "Hvilken Sura anbefales at læse hver fredag?", r: "Al-Kahf", f: ["Al-Mulk", "Ya-Sin", "Al-Waqiah"] },
+            { cat: "KORANEN", q: "Hvilken Sura beskytter mod straffen i graven?", r: "Al-Mulk", f: ["Al-Falaq", "An-Nas", "Al-Fatiha"] },
+            { cat: "KORANEN", q: "Hvad hedder de to Suraer man læser for beskyttelse?", r: "Al-Mu'awwidhatayn", f: ["Al-Baqarah", "Al-Imran", "Al-Ala"] },
+            { cat: "KORANEN", q: "Hvilken Sura handler om elefanten?", r: "Al-Fil", f: ["Al-Adiyat", "Al-Qariah", "Al-Humazah"] },
+            { cat: "KORANEN", q: "I hvilken nat blev Koranen sendt ned?", r: "Laylatul Qadr", f: ["Laylatul Miraj", "Eid", "Fredag"] },
+
+            // FIQH & HADITH & HISTORIE
+            { cat: "FIQH", q: "Hvad kaldes en handling man SKAL gøre?", r: "Fard", f: ["Sunnah", "Makruh", "Haram"] },
+            { cat: "FIQH", q: "Hvad kaldes en handling der er forbudt?", r: "Haram", f: ["Halal", "Mubah", "Wajib"] },
+            { cat: "FIQH", q: "Hvad kaldes en handling der er anbefalet (ikke tvunget)?", r: "Sunnah", f: ["Fard", "Haram", "Makruh"] },
+            { cat: "FIQH", q: "Hvad kaldes en handling der er uønsket?", r: "Makruh", f: ["Halal", "Fard", "Sunnah"] },
+            { cat: "FIQH", q: "Hvor mange rakah er der i Fajr?", r: "2", f: ["3", "4", "1"] },
+            { cat: "FIQH", q: "Hvor mange rakah er der i Dhuhr?", r: "4", f: ["2", "3", "5"] },
+            { cat: "FIQH", q: "Hvor mange rakah er der i Maghrib?", r: "3", f: ["2", "4", "5"] },
+            { cat: "FIQH", q: "Hvad kaldes bønnen man beder om natten i Ramadan?", r: "Tarawih", f: ["Tahajjud", "Witr", "Eid bøn"] },
+            { cat: "FIQH", q: "Hvad kaldes bønnen man beder for en afdød?", r: "Janazah", f: ["Istikhara", "Kusuf", "Hajah"] },
+            { cat: "FIQH", q: "Hvor mange Takbir er der i starten af bønnen?", r: "1", f: ["2", "3", "4"] },
+            { cat: "HADITH", q: "Hvad betyder 'Hadith'?", r: "Profetens ord og handlinger", f: ["Guds ord", "Historiebøger", "Digte"] },
+            { cat: "HADITH", q: "Hvem har skrevet den mest kendte Hadith-samling?", r: "Imam Bukhari", f: ["Imam Malik", "Imam Shafii", "Imam Ahmed"] },
+            { cat: "HADITH", q: "Hvem overleverede flest Hadith?", r: "Abu Hurairah (ra)", f: ["Umar (ra)", "Ali (ra)", "Aisha (ra)"] },
+            { cat: "HISTORIE", q: "Hvem var den første Kalif?", r: "Abu Bakr (ra)", f: ["Umar", "Uthman", "Ali"] },
+            { cat: "HISTORIE", q: "Hvem var den anden Kalif?", r: "Umar (ra)", f: ["Abu Bakr", "Uthman", "Ali"] },
+            { cat: "HISTORIE", q: "Hvem var den tredje Kalif?", r: "Uthman (ra)", f: ["Umar", "Abu Bakr", "Ali"] },
+            { cat: "HISTORIE", q: "Hvem var den fjerde Kalif?", r: "Ali (ra)", f: ["Uthman", "Umar", "Muawiya"] },
+            { cat: "HISTORIE", q: "Hvad kaldes de fire første kaliffer?", r: "Al-Khulafa al-Rashidun", f: ["Sahaba", "Ansar", "Tabi'un"] },
+            { cat: "HISTORIE", q: "Hvem vandt slaget ved Hittin og befriede Jerusalem?", r: "Salahuddin Ayyubi", f: ["Tariq ibn Ziyad", "Khalid ibn Walid", "Mehmed II"] },
+            { cat: "HISTORIE", q: "Hvem blev kaldt 'Allahs trukne sværd'?", r: "Khalid ibn Walid", f: ["Hamza", "Ali", "Umar"] },
+            { cat: "AKIDAH", q: "Hvad er 'Shirk'?", r: "At sidestille andre med Gud", f: ["At lyve", "At stjæle", "At glemme bøn"] },
+            { cat: "AKIDAH", q: "Tror muslimer på skæbnen?", r: "Ja (Al-Qadar)", f: ["Nej", "Kun for profeter", "Kun det gode"] },
+            { cat: "AKIDAH", q: "Hvor mange navne har Allah?", r: "99", f: ["10", "50", "100"] },
+            { cat: "AKIDAH", q: "Hvad betyder 'Tawhid'?", r: "Guds enhed", f: ["Guds kærlighed", "Guds vrede", "Guds skabelse"] },
+            { cat: "PILGRIM", q: "Hvor ligger Kabaen?", r: "Mekka", f: ["Medina", "Jerusalem", "Amman"] },
+            { cat: "PILGRIM", q: "Hvad kaldes tøjet man bærer under Hajj?", r: "Ihram", f: ["Kaftan", "Abaya", "Thobe"] },
+            { cat: "PILGRIM", q: "Hvad hedder bjerget hvor Hajj kulminerer?", r: "Arafat", f: ["Safa", "Marwa", "Uhud"] },
+            { cat: "PILGRIM", q: "Hvad kaldes den lille pilgrimsrejse?", r: "Umrah", f: ["Hajj", "Ziyarat", "Safar"] },
+            { cat: "AKHIRAH", q: "Hvad er 'Jannah'?", r: "Paradis", f: ["Helvede", "Skærsilden", "Jorden"] },
+            { cat: "AKHIRAH", q: "Hvad er 'Jahannam'?", r: "Helvede", f: ["Paradis", "Graven", "Himlen"] },
+            { cat: "AKHIRAH", q: "Hvad er 'Sirat'?", r: "Broen over Helvede", f: ["En bøn", "En bog", "En port"] },
+            { cat: "AKHIRAH", q: "Hvad kaldes Dommedag på arabisk?", r: "Yawm al-Qiyamah", f: ["Yawm al-Jummah", "Yawm al-Eid", "Yawm al-Arafah"] },
+            { cat: "FIQH", q: "Hvor mange gange skal man vaske ansigtet i Wudu?", r: "3", f: ["1", "2", "4"] },
+            { cat: "FIQH", q: "Er det tilladt at lyve i Islam?", r: "Nej", f: ["Ja", "Kun til børn", "Kun til venner"] },
+            { cat: "FIQH", q: "Hvad skal man gøre hvis man ikke har vand til Wudu?", r: "Tayammum (med jord)", f: ["Bede uden", "Vente på regn", "Lade være"] },
+            { cat: "AKIDAH", q: "Hvad er 'Ihsan'?", r: "At tilbede Gud som så du Ham", f: ["At give penge", "At faste", "At rejse"] },
+            { cat: "KORANEN", q: "Hvilken profet nævnes mest i Koranen?", r: "Musa (as)", f: ["Muhammad (saw)", "Ibrahim (as)", "Isa (as)"] },
+            { cat: "HISTORIE", q: "Hvem byggede Al-Azhar universitetet?", r: "Fatimiderne", f: ["Abbasiderne", "Osmannerne", "Umayyaderne"] },
+            { cat: "HISTORIE", q: "Hvem erobrede Spanien (Al-Andalus)?", r: "Tariq ibn Ziyad", f: ["Khalid ibn Walid", "Salahuddin", "Umar"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvem er den sande konge på Dommedag?", r: "Allah", f: ["Muhammad", "Musa", "Englene"] },
+            // (Ekstra for at nå præcis 150)
+            { cat: "FIQH", q: "Hvad kaldes det når man glemmer en rakah og laver to prostrationer?", r: "Sujud Sahw", f: ["Sujud Tilawah", "Sujud Shukr", "Salah Istikhara"] },
+            { cat: "SIRA", q: "Hvad hed den kristne konge i Abessinien der hjalp muslimerne?", r: "Negus (Najashi)", f: ["Heraklius", "Khosrow", "Muqawqis"] },
+            { cat: "KORANEN", q: "Hvor mange år tog det at åbenbare Koranen?", r: "23 år", f: ["10 år", "40 år", "13 år"] },
+            { cat: "ENGLER", q: "Hvilken engel puster liv i fosteret i livmoderen?", r: "En unavngiven engel", f: ["Jibril", "Mikail", "Azrail"] },
+            { cat: "HISTORIE", q: "Hvem dræbte Hamza (ra) i slaget ved Uhud?", r: "Wahshi", f: ["Abu Sufyan", "Ikrima", "Khalid"] },
+            { cat: "SIRA", q: "Hvad hed det dokument profeten skrev i Medina?", r: "Medina-pagten", f: ["Hudaibiyah", "Aqabah", "Tabuk-aftalen"] },
+            { cat: "HADITH", q: "Hvilken by kom Imam Bukhari fra?", r: "Bukhara", f: ["Bagdad", "Medina", "Nishapur"] },
+            { cat: "HISTORIE", q: "I hvilket land ligger det historiske Al-Andalus i dag?", r: "Spanien & Portugal", f: ["Grækenland", "Italien", "Frankrig"] },
+            { cat: "AKIDAH", q: "Hvad er den største synd i Islam?", r: "Shirk", f: ["Riba", "Zina", "Løgn"] },
+            { cat: "GRUNDLÆGGENDE", q: "Hvilken bøn har ingen Ruku eller Sujud?", r: "Janazah (Begravelse)", f: ["Eid", "Witr", "Tahajjud"] }
+        ];
+
+        let ably, channel, mitNavn, score = 0, pos = 0;
+        let andreSpillere = new Set();
+
+        function start() {
+            const pin = document.getElementById('pin').value;
+            mitNavn = document.getElementById('navn').value.trim();
+            if(!pin || !mitNavn) return alert("Udfyld alt!");
+
+            ably = new Ably.Realtime({ key: 'OIHgkQ.Q4zTFA:V_WMgjLBUXWZjxqDz02gQ13mPHqO7NWNFmx4kPYVI3c' });
+            channel = ably.channels.get('ismail-game-' + pin);
+
+            channel.subscribe('ping', (msg) => { if(msg.data.navn !== mitNavn) andreSpillere.add(msg.data.navn); });
+            channel.subscribe('straf', (msg) => {
+                if(msg.data.target === mitNavn) {
+                    pos = Math.max(0, pos - 7.5);
+                    channel.publish('flyt', {navn: mitNavn, pos: pos});
+                    alert("SABOTAGE! Du røg 3 felter tilbage!");
+                }
+            });
+
+            setInterval(() => { channel.publish('ping', {navn: mitNavn}); }, 2000);
+            document.getElementById('setup').style.display = "none";
+            document.getElementById('quiz').style.display = "block";
+            channel.publish('flyt', {navn: mitNavn, pos: 0});
+            nytSpm();
+        }
+
+        function nytSpm() {
+            document.getElementById('progress').innerText = score + " / 40";
+            if(score >= 40) { document.getElementById('quiz').innerHTML = "<h1>MÅÅÅL! 🕌</h1>"; return; }
+
+            const s = opgaver[Math.floor(Math.random() * opgaver.length)];
+            document.getElementById('kat').innerText = s.cat;
+            document.getElementById('spm').innerText = s.q;
+            const v = document.getElementById('valg');
+            v.innerHTML = "";
+            [s.r, ...s.f].sort(() => Math.random() - 0.5).forEach(t => {
+                const b = document.createElement('button');
+                b.className = "svar-btn";
+                b.innerText = t;
+                b.onclick = () => {
+                    if(t === s.r) {
+                        score++; pos += 2.5;
+                        channel.publish('flyt', {navn: mitNavn, pos: pos});
+                        if(score % 10 === 0) startSabotage(); else nytSpm();
+                    } else { alert("Forkert!"); }
+                };
+                v.appendChild(b);
+            });
+        }
+
+        function startSabotage() {
+            document.getElementById('quiz').style.display = "none";
+            document.getElementById('sabotage').style.display = "block";
+            const l = document.getElementById('liste');
+            l.innerHTML = "";
+            if(andreSpillere.size === 0) l.innerHTML = "<p>Ingen andre at ramme...</p>";
+            andreSpillere.forEach(n => {
+                const b = document.createElement('button');
+                b.innerText = "SABOTÉR " + n;
+                b.onclick = () => { channel.publish('straf', {target: n, fra: mitNavn}); b.disabled = true; };
+                l.appendChild(b);
+            });
+            let sek = 10;
+            const iv = setInterval(() => {
+                sek--; document.getElementById('timer').innerText = sek;
+                if(sek <= 0) { clearInterval(iv); document.getElementById('sabotage').style.display = "none"; document.getElementById('quiz').style.display = "block"; nytSpm(); }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
